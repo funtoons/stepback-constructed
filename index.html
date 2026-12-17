@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StepBack — Find the misconception, not just the mistake</title>
+<meta name="description" content="An offline-first adaptive math tutor for low-end phones that diagnoses why an answer went wrong, repairs it with a twin question, and checks understanding through teach-back.">
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#17203a; --muted:#5b657d;
+    --brand:#4f46e5; --brand2:#0ea5a4; --accent:#f59e0b;
+    --good:#15803d; --goodbg:#e8f7ee; --bad:#b91c1c; --badbg:#fdecec;
+    --line:#dde3f0; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 2px 14px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em}
+  .logo .mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;display:grid;place-items:center;font-size:20px}
+  .lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+  .lang button{border:0;background:transparent;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--muted)}
+  .lang button.on{background:var(--brand);color:#fff}
+  .hero{background:linear-gradient(135deg,#312e81,#4f46e5 55%,#0ea5a4);color:#fff;border-radius:24px;padding:26px 22px;margin-bottom:16px}
+  .hero h1{margin:0 0 8px;font-size:30px;line-height:1.15;letter-spacing:-.02em}
+  .hero p{margin:0 0 18px;opacity:.93;max-width:34em}
+  .btn{display:inline-block;border:0;border-radius:14px;padding:14px 20px;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;text-align:center}
+  .btn-primary{background:var(--accent);color:#231a02;width:100%;font-size:17px}
+  .btn-primary:disabled{opacity:.45;cursor:not-allowed}
+  .btn-ghost{background:var(--card);color:var(--brand);border:2px solid var(--brand);width:100%}
+  .btn-soft{background:#eef0fe;color:var(--brand);width:100%}
+  .note{font-size:13px;color:var(--muted);margin-top:10px}
+  .hero .note{color:#dbeafe}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+  .card h2{margin:0 0 6px;font-size:19px}
+  .card h3{margin:0 0 4px;font-size:16px}
+  .muted{color:var(--muted)}
+  .loop{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .loop div{background:#f7f8fd;border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center;font-size:13px;font-weight:700}
+  .loop b{display:block;font-size:20px;margin-bottom:2px}
+  @media(max-width:520px){.loop{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:25px}}
+  .concepts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  @media(max-width:520px){.concepts{grid-template-columns:1fr}}
+  .concept{border:1px solid var(--line);border-radius:16px;padding:14px;background:#fbfcff;text-align:left;font:inherit;cursor:pointer;width:100%}
+  .concept:hover{border-color:var(--brand)}
+  .concept .ic{font-size:24px}
+  .concept .nm{font-weight:800;margin:2px 0}
+  .bar{height:9px;background:#e7ebf5;border-radius:99px;overflow:hidden;margin:8px 0 4px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px;transition:width .4s}
+  .pill{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:#eef0fe;color:var(--brand)}
+  .pill.due{background:#fff4e0;color:#92400e}
+  .progress{height:10px;background:#e7ebf5;border-radius:99px;overflow:hidden;margin:10px 0 16px}
+  .progress i{display:block;height:100%;background:var(--brand2);transition:width .35s}
+  .qmeta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .question{font-size:22px;font-weight:800;line-height:1.35;margin:14px 0;letter-spacing:-.01em}
+  .visual{margin:10px 0 4px}
+  .vbar{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px;font-weight:700}
+  .vbar .track{flex:1;height:20px;background:#e7ebf5;border-radius:8px;overflow:hidden}
+  .vbar .fill{height:100%;background:var(--brand)}
+  .vbar .fill.b{background:var(--brand2)}
+  .opts{display:grid;gap:10px;margin:14px 0}
+  .opt{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:15px 16px;font:inherit;font-size:18px;font-weight:700;text-align:left;cursor:pointer;width:100%}
+  .opt.sel{border-color:var(--brand);background:#eef0fe}
+  .opt.right{border-color:var(--good);background:var(--goodbg)}
+  .opt.wrong{border-color:var(--bad);background:var(--badbg)}
+  .opt:disabled{cursor:default;opacity:.92}
+  .conf{display:flex;gap:8px;margin:12px 0 16px}
+  .conf button{flex:1;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:11px 4px;font:inherit;font-weight:700;cursor:pointer}
+  .conf button.sel{border-color:var(--accent);background:#fff7e6}
+  .feedback{border-radius:16px;padding:16px;margin:14px 0}
+  .feedback.good{background:var(--goodbg);border:1px solid #bfe6cc}
+  .feedback.bad{background:var(--badbg);border:1px solid #f5c2c2}
+  .feedback h3{margin:0 0 6px}
+  .feedback p{margin:6px 0}
+  .tagline{font-weight:800}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+  .stat{background:#f7f8fd;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:26px}
+  .stat span{font-size:12px;color:var(--muted);font-weight:700}
+  ul.tight{margin:6px 0;padding-left:20px}
+  .rowbtns{display:grid;gap:10px;margin-top:14px}
+  footer{color:var(--muted);font-size:13px;text-align:center;margin-top:22px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  button:focus-visible,.opt:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo"><span class="mark" aria-hidden="true">↩</span> StepBack</div>
+    <div class="lang" role="group" aria-label="Language">
+      <button id="langEn" type="button">EN</button>
+      <button id="langId" type="button">ID</button>
+    </div>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <footer id="foot"></footer>
+</div>
+
+<script>
+"use strict";
+/* StepBack — single-file, offline-first prototype. No network calls, no accounts,
+   no external assets. Progress lives only in this browser (localStorage). */
+
+var STR = {
+  en:{ heroT:"Find the misconception, not just the mistake.",
+    heroP:"Most quiz apps tell you an answer is wrong. StepBack works out why — then repairs that exact idea with a twin question and asks you to teach it back.",
+    start:"Start a 6-question diagnostic", offline:"Works offline after this page loads · No account · Progress stays on this phone",
+    loopT:"How StepBack works", loop:["Answer","Diagnose","Repair","Teach back"],
+    loopP:"Every wrong option is written to reveal a specific misconception, so feedback names the faulty idea instead of just showing the right answer.",
+    pickT:"Or practise one idea", mastery:"mastery", due:"Review due", newIdea:"Not started yet",
+    reset:"Reset my progress", resetQ:"Delete all progress saved on this device?",
+    foot:"StepBack prototype for ConstructEd 2026 · Built as one self-contained HTML file for low-end phones and patchy connections.",
+    qOf:function(a,b){return "Question "+a+" of "+b;}, twin:"Twin question — same idea, new numbers",
+    confQ:"Before you check: how sure are you?", conf:["Guessing","Unsure","Sure"],
+    check:"Check my answer", next:"Next question", seeReport:"See my report",
+    right:"Correct — and here is why it works", wrong:"Not quite. Let's step back.",
+    misconception:"The idea that led you there:", repairBtn:"Got it — give me the twin question",
+    repaired:"Repaired. You fixed the idea, not just the answer.",
+    stillMissed:"Still tricky — this idea goes into your review queue for tomorrow.",
+    teachT:"Teach it back", teachP:"Getting the right answer is not the same as understanding. Which explanation would you give a friend?",
+    teachBtn:"That's my explanation", teachRight:"Exactly — that is the idea in your own words.",
+    teachWrong:"Close, but that explanation would mislead a friend. The stronger one is highlighted.",
+    repT:"Your learning report", firstTry:"right first try", repairedN:"misconceptions repaired", teachOk:"teach-back",
+    yes:"Yes", notYet:"Not yet",
+    calibSureWrong:"Confidence check: you felt sure on an answer that went wrong. That is the most useful signal of all — slow down on ideas that feel easy but hide a trap.",
+    calibGuessRight:"Confidence check: you guessed some answers right. The teach-back step helps turn a lucky guess into real understanding.",
+    calibGood:"Confidence check: your confidence matched your answers well. Knowing what you know is a skill of its own.",
+    foundT:"Ideas to keep an eye on", noneFound:"No misconceptions spotted this time. Try a harder round tomorrow.",
+    planT:"Your review plan", planMissed:"tomorrow — an idea is still shaky", planRepaired:"in 3 days — check the repair stuck", planSolid:"in a week — keep it fresh",
+    copy:"Copy summary for a teacher or parent", copied:"Copied!", again:"Practise again", home:"Back to home",
+    diff:["Warm-up","Core","Stretch"] },
+  id:{ heroT:"Temukan miskonsepsinya, bukan cuma salahnya.",
+    heroP:"Kebanyakan aplikasi kuis hanya bilang jawabanmu salah. StepBack mencari tahu kenapa — lalu memperbaiki ide itu dengan soal kembar dan memintamu menjelaskannya kembali.",
+    start:"Mulai diagnostik 6 soal", offline:"Bisa offline setelah halaman ini dimuat · Tanpa akun · Progres tersimpan di HP ini",
+    loopT:"Cara kerja StepBack", loop:["Jawab","Diagnosis","Perbaiki","Jelaskan kembali"],
+    loopP:"Setiap pilihan yang salah ditulis untuk mengungkap miskonsepsi tertentu, jadi umpan baliknya menyebut ide yang keliru, bukan sekadar menunjukkan jawaban benar.",
+    pickT:"Atau latih satu ide", mastery:"penguasaan", due:"Waktunya mengulang", newIdea:"Belum dimulai",
+    reset:"Hapus progres saya", resetQ:"Hapus semua progres yang tersimpan di perangkat ini?",
+    foot:"Prototipe StepBack untuk ConstructEd 2026 · Satu file HTML mandiri untuk HP kelas bawah dan koneksi yang tidak stabil.",
+    qOf:function(a,b){return "Soal "+a+" dari "+b;}, twin:"Soal kembar — ide sama, angka baru",
+    confQ:"Sebelum memeriksa: seberapa yakin kamu?", conf:["Menebak","Ragu","Yakin"],
+    check:"Periksa jawaban saya", next:"Soal berikutnya", seeReport:"Lihat laporan saya",
+    right:"Benar — dan ini alasan kenapa cara itu bekerja", wrong:"Belum tepat. Ayo mundur selangkah.",
+    misconception:"Ide yang membawamu ke jawaban itu:", repairBtn:"Paham — beri saya soal kembarnya",
+    repaired:"Berhasil diperbaiki. Kamu memperbaiki idenya, bukan cuma jawabannya.",
+    stillMissed:"Masih sulit — ide ini masuk antrean ulangan untuk besok.",
+    teachT:"Jelaskan kembali", teachP:"Jawaban benar belum tentu berarti paham. Penjelasan mana yang akan kamu berikan ke teman?",
+    teachBtn:"Itu penjelasan saya", teachRight:"Tepat — itulah idenya dengan kata-katamu sendiri.",
+    teachWrong:"Hampir, tapi penjelasan itu bisa menyesatkan teman. Yang lebih kuat ditandai.",
+    repT:"Laporan belajarmu", firstTry:"benar di percobaan pertama", repairedN:"miskonsepsi diperbaiki", teachOk:"jelaskan kembali",
+    yes:"Berhasil", notYet:"Belum",
+    calibSureWrong:"Cek keyakinan: kamu merasa yakin pada jawaban yang ternyata salah. Itu sinyal paling berguna — pelan-pelan pada ide yang terasa mudah tapi menyimpan jebakan.",
+    calibGuessRight:"Cek keyakinan: beberapa jawaban benar hasil tebakan. Langkah jelaskan-kembali mengubah tebakan beruntung jadi pemahaman sungguhan.",
+    calibGood:"Cek keyakinan: keyakinanmu cocok dengan jawabanmu. Tahu apa yang kamu tahu adalah keterampilan tersendiri.",
+    foundT:"Ide yang perlu diperhatikan", noneFound:"Tidak ada miskonsepsi terdeteksi kali ini. Coba ronde lebih sulit besok.",
+    planT:"Rencana ulanganmu", planMissed:"besok — idenya masih goyah", planRepaired:"3 hari lagi — cek perbaikannya bertahan", planSolid:"seminggu lagi — jaga tetap segar",
+    copy:"Salin ringkasan untuk guru atau orang tua", copied:"Tersalin!", again:"Latihan lagi", home:"Kembali ke awal",
+    diff:["Pemanasan","Inti","Tantangan"] }
+};
+
+var CONCEPTS = [
+  {id:"fractions", icon:"½", en:"Adding fractions", idn:"Menjumlah pecahan"},
+  {id:"percent",   icon:"%", en:"Percentages & discounts", idn:"Persen & diskon"},
+  {id:"equations", icon:"x=", en:"Solving equations", idn:"Menyelesaikan persamaan"},
+  {id:"ratio",     icon:"⚖", en:"Ratio & scaling", idn:"Rasio & skala"}
+];
+function conceptName(c){ return lang==="id" ? c.idn : c.en; }
+
+/* ---------- helpers ---------- */
+function ri(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
+function gcd(a,b){ a=Math.abs(a);b=Math.abs(b); while(b){ var t=a%b;a=b;b=t; } return a||1; }
+function frac(n,d){ var g=gcd(n,d); n/=g; d/=g; return d===1 ? String(n) : n+"/"+d; }
+function money(n){ return lang==="id" ? "Rp"+n.toLocaleString("id-ID") : "$"+n.toLocaleString("en-US"); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+
+/* Each generator builds a fresh question. Every wrong option carries the
+   misconception it is designed to reveal — that is the diagnostic engine. */
+function genFractions(d){
+  var dens = d===1 ? [[2,3],[2,4],[3,4],[2,5]] : d===2 ? [[3,4],[4,6],[3,5],[4,5],[6,8]] : [[6,8],[5,6],[7,8],[6,9],[8,12]];
+  var pr = pick(dens), b=pr[0], dd=pr[1];
+  var a=ri(1,b-1), c=ri(1,dd-1);
+  var correct = frac(a*dd + c*b, b*dd);
+  var opts=[
+    {v:correct, ok:true},
+    {v:frac(a+c,b+dd), tag:{en:"Adding the tops and the bottoms",id:"Menjumlah pembilang dan penyebut"},
+     why:{en:"Fractions are not two separate whole numbers. The bottom number names the size of the pieces, so it cannot simply be added.",id:"Pecahan bukan dua bilangan bulat terpisah. Penyebut menunjukkan ukuran potongannya, jadi tidak bisa langsung dijumlahkan."}},
+    {v:frac(a+c,b*dd), tag:{en:"Changing the pieces but not the count",id:"Mengubah potongan tapi tidak jumlahnya"},
+     why:{en:"When you cut pieces smaller to match denominators, each piece becomes several smaller pieces — the numerator must grow too.",id:"Saat potongan diperkecil agar penyebut sama, tiap potongan menjadi beberapa potongan kecil — pembilang juga harus bertambah."}},
+    {v:frac(a*dd+c*b,b+dd), tag:{en:"Matching tops, adding bottoms",id:"Pembilang disamakan, penyebut dijumlahkan"},
+     why:{en:"Once both fractions use the same piece size, the denominator stays that size. Only the counts are added.",id:"Setelah ukuran potongan sama, penyebut tetap ukuran itu. Yang dijumlahkan hanya jumlah potongannya."}}
+  ];
+  var lcm=b*dd/gcd(b,dd);
+  return { concept:"fractions",
+    q:{en:"What is "+a+"/"+b+" + "+c+"/"+dd+" ?", id:"Berapa hasil "+a+"/"+b+" + "+c+"/"+dd+" ?"},
+    opts:opts,
+    explain:{en:"Rewrite both with denominator "+lcm+": "+a+"/"+b+" = "+(a*lcm/b)+"/"+lcm+" and "+c+"/"+dd+" = "+(c*lcm/dd)+"/"+lcm+". Same-size pieces can be counted together: "+(a*lcm/b)+" + "+(c*lcm/dd)+" = "+(a*lcm/b+c*lcm/dd)+" pieces, so the answer is "+correct+".",
+             id:"Ubah keduanya berpenyebut "+lcm+": "+a+"/"+b+" = "+(a*lcm/b)+"/"+lcm+" dan "+c+"/"+dd+" = "+(c*lcm/dd)+"/"+lcm+". Potongan seukuran bisa dihitung bersama: "+(a*lcm/b)+" + "+(c*lcm/dd)+" = "+(a*lcm/b+c*lcm/dd)+" potongan, jadi jawabannya "+correct+"."},
+    visual:'<div class="visual" aria-hidden="true">'
+      +'<div class="vbar"><span>'+a+"/"+b+'</span><div class="track"><div class="fill" style="width:'+Math.round(100*a/b)+'%"></div></div></div>'
+      +'<div class="vbar"><span>'+c+"/"+dd+'</span><div class="track"><div class="fill b" style="width:'+Math.round(100*c/dd)+'%"></div></div></div></div>' };
+}
+function genPercent(d){
+  var p = pick(d===1?[10,20,25,40]:d===2?[15,20,30,40]:[12,18,35,45,60]);
+  var base = lang==="id" ? pick([20000,40000,50000,80000,100000,120000]) : pick([20,40,50,80,100,120]);
+  if(d===3) base = lang==="id" ? pick([60000,150000,200000]) : pick([60,150,200]);
+  var off = base*p/100, final = base-off;
+  var opts=[
+    {v:money(final), ok:true},
+    {v:money(off), tag:{en:"Stopping at the discount",id:"Berhenti di nilai diskon"},
+     why:{en:"That is the amount taken off, not the amount you pay. One more step is needed.",id:"Itu jumlah potongannya, bukan yang kamu bayar. Masih ada satu langkah lagi."}},
+    {v:money(base+off), tag:{en:"Adding instead of subtracting",id:"Menambah, bukan mengurang"},
+     why:{en:"A discount makes the price smaller. If your answer is bigger than the starting price, the direction is wrong.",id:"Diskon membuat harga lebih kecil. Jika jawabanmu lebih besar dari harga awal, arahnya terbalik."}},
+    {v:money(Math.round(base-base*p/1000)), tag:{en:"Misplacing the decimal in percent",id:"Salah menempatkan desimal persen"},
+     why:{en:"Percent means per hundred: "+p+"% is "+p+"/100 of the price, not "+p+"/1000. That decimal place changes the discount tenfold.",id:"Persen berarti per seratus: "+p+"% adalah "+p+"/100 dari harga, bukan "+p+"/1000. Satu tempat desimal mengubah diskon sepuluh kali lipat."}}
+  ];
+  return { concept:"percent",
+    q:{en:"A bag costs "+money(base)+". It is discounted by "+p+"%. How much do you pay?",
+       id:"Sebuah tas berharga "+money(base)+". Tas itu didiskon "+p+"%. Berapa yang kamu bayar?"},
+    opts:opts,
+    explain:{en:p+"% of "+money(base)+" is "+money(off)+". Pay the rest: "+money(base)+" − "+money(off)+" = "+money(final)+". Sanity check: the answer must be smaller than "+money(base)+".",
+             id:p+"% dari "+money(base)+" adalah "+money(off)+". Bayar sisanya: "+money(base)+" − "+money(off)+" = "+money(final)+". Cek kewajaran: jawaban harus lebih kecil dari "+money(base)+"."},
+    visual:'<div class="visual" aria-hidden="true"><div class="vbar"><span>−'+p+'%</span><div class="track"><div class="fill b" style="width:'+(100-p)+'%"></div></div><span>'+money(final)+'</span></div></div>' };
+}
+function genEquations(d){
+  var a = d===1?ri(2,5):d===2?ri(3,9):ri(6,12);
+  var x = ri(2, d===3?15:10), b = ri(1, d===1?9:20);
+  var c = a*x + b;
+  var opts=[
+    {v:"x = "+x, ok:true},
+    {v:"x = "+frac(c+b,a), tag:{en:"Adding instead of subtracting",id:"Menambah, bukan mengurang"},
+     why:{en:"To undo \"+ "+b+"\" you subtract "+b+" from both sides. Moving a number across the equals sign flips its operation.",id:"Untuk membatalkan \"+ "+b+"\" kamu mengurang "+b+" di kedua sisi. Memindah angka melewati tanda sama dengan membalik operasinya."}},
+    {v:"x = "+(c-b), tag:{en:"Forgetting the final division",id:"Lupa pembagian terakhir"},
+     why:{en:"That gives the value of "+a+"x, not x. The coefficient "+a+" still has to be divided away.",id:"Itu nilai "+a+"x, bukan x. Koefisien "+a+" masih harus dibagi."}},
+    {v:"x = "+frac(c,a), tag:{en:"Dividing before subtracting",id:"Membagi sebelum mengurang"},
+     why:{en:"Undo operations in reverse order: first the + "+b+", then the × "+a+".",id:"Batalkan operasi dengan urutan terbalik: pertama + "+b+", lalu × "+a+"."}}
+  ];
+  return { concept:"equations",
+    q:{en:"Solve for x:  "+a+"x + "+b+" = "+c, id:"Tentukan x:  "+a+"x + "+b+" = "+c},
+    opts:opts,
+    explain:{en:"Undo in reverse. Subtract "+b+" from both sides: "+a+"x = "+(c-b)+". Divide both sides by "+a+": x = "+x+". Check: "+a+"×"+x+" + "+b+" = "+c+" ✓",
+             id:"Batalkan dengan urutan terbalik. Kurangi "+b+" di kedua sisi: "+a+"x = "+(c-b)+". Bagi kedua sisi dengan "+a+": x = "+x+". Cek: "+a+"×"+x+" + "+b+" = "+c+" ✓"},
+    visual:"" };
+}
+function genRatio(d){
+  var baseServ = pick([2,4,5]), per = ri(2, d===1?4:7);
+  var mult = d===1?pick([2,3]):pick([2,3,4]);
+  var target = baseServ*mult, need = per*baseServ, ans = per*target;
+  var opts=[
+    {v:ans+"", ok:true},
+    {v:(need+(target-baseServ))+"", tag:{en:"Adding instead of scaling (additive reasoning)",id:"Menambah, bukan menskala (penalaran aditif)"},
+     why:{en:"Recipes scale by multiplying, not by adding the same amount to every number. The ratio must stay identical.",id:"Resep diskalakan dengan mengalikan, bukan menambah jumlah yang sama ke semua angka. Rasio harus tetap sama."}},
+    {v:(need*target)+"", tag:{en:"Multiplying by servings, skipping the unit rate",id:"Mengali porsi, melewatkan laju satuan"},
+     why:{en:"First find how much one serving needs, then multiply by the new number of servings.",id:"Cari dulu kebutuhan satu porsi, lalu kalikan dengan jumlah porsi baru."}},
+    {v:(need*mult+baseServ)+"", tag:{en:"Scaling, then adding the original servings",id:"Menskala lalu menambah porsi awal"},
+     why:{en:"The multiplier already accounts for the whole new batch — nothing extra is added afterwards.",id:"Pengali sudah mencakup seluruh adonan baru — tidak ada tambahan setelahnya."}}
+  ];
+  opts.forEach(function(o){ o.v = o.v + (lang==="id" ? " sendok" : " cups"); });
+  return { concept:"ratio",
+    q:{en:"A recipe for "+baseServ+" servings uses "+need+" cups of flour. How much flour is needed for "+target+" servings?",
+       id:"Resep untuk "+baseServ+" porsi memakai "+need+" sendok tepung. Berapa tepung untuk "+target+" porsi?"},
+    opts:opts,
+    explain:{en:"One serving needs "+need+" ÷ "+baseServ+" = "+per+" cups. For "+target+" servings: "+per+" × "+target+" = "+ans+" cups. Equivalently, servings grew ×"+mult+", so flour grows ×"+mult+" too.",
+             id:"Satu porsi butuh "+need+" ÷ "+baseServ+" = "+per+" sendok. Untuk "+target+" porsi: "+per+" × "+target+" = "+ans+" sendok. Sama artinya, porsi naik ×"+mult+", tepung juga naik ×"+mult+"."},
+    visual:"" };
+}
+var GEN = {fractions:genFractions, percent:genPercent, equations:genEquations, ratio:genRatio};
+
+var TEACH = {
+  fractions:{ q:{en:"Why can't we just add the tops and bottoms of two fractions?",id:"Kenapa pembilang dan penyebut dua pecahan tidak bisa langsung dijumlahkan?"},
+    opts:[{ok:true,t:{en:"The bottom number is the size of the pieces. Pieces must be the same size before they can be counted together.",id:"Penyebut adalah ukuran potongan. Potongan harus seukuran dulu sebelum bisa dihitung bersama."}},
+          {t:{en:"Because fractions are always smaller than 1, so adding them breaks the rules.",id:"Karena pecahan selalu lebih kecil dari 1, jadi menjumlahkannya melanggar aturan."}},
+          {t:{en:"You can — as long as you simplify the answer afterwards.",id:"Bisa — asal jawabannya disederhanakan sesudahnya."}}]},
+  percent:{ q:{en:"A price drops by 30%. How do you explain finding the new price?",id:"Harga turun 30%. Bagaimana kamu menjelaskan cara mencari harga barunya?"},
+    opts:[{ok:true,t:{en:"Find 30% of the original price, then subtract it — and check the result is smaller than the start.",id:"Cari 30% dari harga awal, lalu kurangi — dan pastikan hasilnya lebih kecil dari harga awal."}},
+          {t:{en:"Subtract 30 from the price, because percent means the amount taken off.",id:"Kurangi harga dengan 30, karena persen adalah jumlah potongannya."}},
+          {t:{en:"The discount amount is the new price.",id:"Jumlah diskon adalah harga barunya."}}]},
+  equations:{ q:{en:"Why do we subtract before dividing when solving 3x + 5 = 20?",id:"Kenapa kita mengurang dulu sebelum membagi saat menyelesaikan 3x + 5 = 20?"},
+    opts:[{ok:true,t:{en:"We undo operations in reverse order: the +5 was applied last, so it is undone first.",id:"Kita membatalkan operasi dengan urutan terbalik: +5 diterapkan terakhir, jadi dibatalkan pertama."}},
+          {t:{en:"Because subtraction is always done before division in every expression.",id:"Karena pengurangan selalu dikerjakan sebelum pembagian di semua ekspresi."}},
+          {t:{en:"It does not matter — any order gives the same x.",id:"Tidak penting — urutan apa pun memberi x yang sama."}}]},
+  ratio:{ q:{en:"A recipe doubles from 4 to 8 servings. Why does every ingredient double too?",id:"Resep naik dari 4 ke 8 porsi. Kenapa setiap bahan ikut menjadi dua kali lipat?"},
+    opts:[{ok:true,t:{en:"The ratio between ingredients must stay the same, so everything scales by the same multiplier.",id:"Rasio antar bahan harus tetap sama, jadi semuanya diskalakan dengan pengali yang sama."}},
+          {t:{en:"Because you add 4 to every number in the recipe.",id:"Karena kamu menambah 4 ke setiap angka di resep."}},
+          {t:{en:"Only the main ingredient doubles; small amounts stay the same.",id:"Hanya bahan utama yang berlipat; jumlah kecil tetap."}}]}
+};
+
+/* ---------- state ---------- */
+var lang = "en";
+var store = { mastery:{}, review:{}, sessions:0 };
+try{ var saved = localStorage.getItem("stepback-v1"); if(saved) store = JSON.parse(saved); }catch(e){}
+CONCEPTS.forEach(function(c){ if(typeof store.mastery[c.id]!=="number") store.mastery[c.id]=0; });
+function save(){ try{ localStorage.setItem("stepback-v1", JSON.stringify(store)); }catch(e){} }
+function t(){ return STR[lang]; }
+var app = document.getElementById("app");
+
+function dueLabel(id){
+  var ts = store.review[id]; if(!ts) return "";
+  if(ts <= Date.now()) return '<span class="pill due">'+t().due+'</span>';
+  return "";
+}
+function renderHome(){
+  var s=t();
+  var cards = CONCEPTS.map(function(c){
+    var m = Math.round(store.mastery[c.id]);
+    return '<button class="concept" type="button" data-concept="'+c.id+'">'
+      +'<div class="ic" aria-hidden="true">'+c.icon+'</div><div class="nm">'+conceptName(c)+'</div>'
+      +'<div class="bar"><i style="width:'+m+'%"></i></div>'
+      +'<span class="muted" style="font-size:13px">'+(m>0? m+"% "+s.mastery : s.newIdea)+'</span> '+dueLabel(c.id)
+      +'</button>';
+  }).join("");
+  app.innerHTML =
+    '<section class="hero"><h1>'+s.heroT+'</h1><p>'+s.heroP+'</p>'
+    +'<button class="btn btn-primary" id="startMixed" type="button">'+s.start+'</button>'
+    +'<div class="note">'+s.offline+'</div></section>'
+    +'<section class="card"><h2>'+s.loopT+'</h2><p class="muted">'+s.loopP+'</p>'
+    +'<div class="loop">'+s.loop.map(function(x,i){return '<div><b>'+["✎","◎","↩","💬"][i]+'</b>'+x+'</div>';}).join("")+'</div></section>'
+    +'<section class="card"><h2>'+s.pickT+'</h2><div class="concepts">'+cards+'</div>'
+    +'<div class="rowbtns"><button class="btn btn-soft" id="resetBtn" type="button">'+s.reset+'</button></div></section>';
+  document.getElementById("startMixed").onclick=function(){ startSession(null); };
+  Array.prototype.forEach.call(app.querySelectorAll("[data-concept]"),function(el){
+    el.onclick=function(){ startSession(el.getAttribute("data-concept")); };
+  });
+  document.getElementById("resetBtn").onclick=function(){
+    if(confirm(t().resetQ)){ store={mastery:{},review:{},sessions:0};
+      CONCEPTS.forEach(function(c){store.mastery[c.id]=0;}); save(); renderHome(); }
+  };
+  document.getElementById("foot").textContent = s.foot;
+  window.scrollTo(0,0);
+}
+
+/* ---------- session ---------- */
+var S = null;
+function difficultyFor(id){
+  var m = store.mastery[id];
+  return m < 35 ? 1 : (m < 70 ? 2 : 3);
+}
+function startSession(only){
+  var queue;
+  if(only){ queue=[only,only,only,only,only,only]; }
+  else{
+    var sorted = CONCEPTS.slice().sort(function(x,y){
+      var dx = (store.review[x.id]&&store.review[x.id]<=Date.now())?0:1;
+      var dy = (store.review[y.id]&&store.review[y.id]<=Date.now())?0:1;
+      if(dx!==dy) return dx-dy;
+      return store.mastery[x.id]-store.mastery[y.id];
+    }).map(function(c){return c.id;});
+    queue = [sorted[0],sorted[1],sorted[2],sorted[3],sorted[0],sorted[1]];
+  }
+  S = { queue:queue, idx:0, results:[], current:null, sel:-1, conf:-1, isTwin:false, firstTag:null };
+  nextQuestion(false);
+}
+function makeQuestion(conceptId, avoidText){
+  var q, tries=0;
+  do{
+    q = GEN[conceptId](difficultyFor(conceptId)); tries++;
+    /* drop any option whose displayed value duplicates an earlier one
+       (the correct option is generated first, so it always survives) */
+    var seen={}, opts=[];
+    q.opts.forEach(function(o){ if(!seen[o.v]){ seen[o.v]=1; opts.push(o); } });
+    q.opts = opts;
+  }while(tries<25 && (q.opts.length<4 || (avoidText && q.q.en===avoidText)));
+  q.opts = shuffle(q.opts);
+  q.diff = difficultyFor(conceptId);
+  return q;
+}
+function nextQuestion(isTwin){
+  var conceptId = S.queue[S.idx];
+  S.isTwin = !!isTwin;
+  S.current = makeQuestion(conceptId, isTwin && S.prevText ? S.prevText : null);
+  S.sel=-1; S.conf=-1;
+  renderQuestion();
+}
+function renderQuestion(){
+  var s=t(), q=S.current;
+  var c = CONCEPTS.filter(function(x){return x.id===q.concept;})[0];
+  var pct = Math.round(100*S.idx/S.queue.length);
+  app.innerHTML =
+    '<section class="card"><div class="qmeta"><span class="pill">'+conceptName(c)+'</span>'
+    +'<span class="pill">'+s.diff[q.diff-1]+'</span>'
+    +'<span class="muted" style="font-size:13px;font-weight:700">'+(S.isTwin? s.twin : s.qOf(S.idx+1,S.queue.length))+'</span></div>'
+    +'<div class="progress"><i style="width:'+pct+'%"></i></div>'
+    +'<div class="question">'+esc(q.q[lang])+'</div>'+(q.visual||"")
+    +'<div class="opts" id="opts">'+q.opts.map(function(o,i){
+        return '<button class="opt" type="button" data-i="'+i+'">'+esc(o.v)+'</button>';}).join("")+'</div>'
+    +'<div id="confWrap"><div class="muted" style="font-weight:700;font-size:14px">'+s.confQ+'</div>'
+    +'<div class="conf">'+s.conf.map(function(x,i){return '<button type="button" data-c="'+i+'">'+x+'</button>';}).join("")+'</div></div>'
+    +'<button class="btn btn-primary" id="checkBtn" type="button" disabled>'+s.check+'</button>'
+    +'<div id="fb"></div></section>';
+  Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(el){
+    el.onclick=function(){ S.sel=+el.getAttribute("data-i");
+      Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(o){o.classList.remove("sel");});
+      el.classList.add("sel"); updateCheck(); };
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-c]"),function(el){
+    el.onclick=function(){ S.conf=+el.getAttribute("data-c");
+      Array.prototype.forEach.call(app.querySelectorAll("[data-c]"),function(o){o.classList.remove("sel");});
+      el.classList.add("sel"); updateCheck(); };
+  });
+  document.getElementById("checkBtn").onclick=checkAnswer;
+  window.scrollTo(0,0);
+}
+function updateCheck(){
+  document.getElementById("checkBtn").disabled = !(S.sel>=0 && S.conf>=0);
+}
+function resolveQuestion(outcome){ /* outcome: first | repaired | missed */
+  var id=S.queue[S.idx];
+  var delta = outcome==="first" ? (S.firstConf===0?7:11) : outcome==="repaired" ? 6 : -4;
+  store.mastery[id]=Math.max(0,Math.min(100,store.mastery[id]+delta));
+  var days = outcome==="missed"?1 : outcome==="repaired"?3 : 7;
+  store.review[id]=Date.now()+days*86400000;
+  S.results.push({concept:id,outcome:outcome,tag:S.firstTag,conf:S.firstConf});
+  save();
+}
+function checkAnswer(){
+  var s=t(), q=S.current, chosen=q.opts[S.sel];
+  if(!S.isTwin){ S.firstConf=S.conf; S.firstTag=chosen.ok?null:chosen.tag; S.prevText=q.q.en; }
+  Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(el,i){
+    el.disabled=true;
+    if(q.opts[i].ok) el.classList.add("right");
+    else if(i===S.sel) el.classList.add("wrong");
+  });
+  document.getElementById("confWrap").style.display="none";
+  document.getElementById("checkBtn").style.display="none";
+  var fb=document.getElementById("fb"), html="";
+  if(chosen.ok && !S.isTwin){
+    resolveQuestion("first");
+    html='<div class="feedback good"><h3>✓ '+s.right+'</h3><p>'+esc(q.explain[lang])+'</p></div>'+nextBtn();
+  }else if(chosen.ok && S.isTwin){
+    resolveQuestion("repaired");
+    html='<div class="feedback good"><h3>✓ '+s.repaired+'</h3><p>'+esc(q.explain[lang])+'</p></div>'+nextBtn();
+  }else if(!chosen.ok && !S.isTwin){
+    html='<div class="feedback bad"><h3>'+s.wrong+'</h3>'
+      +'<p class="tagline">'+s.misconception+' '+esc(chosen.tag[lang])+'</p>'
+      +'<p>'+esc(chosen.why[lang])+'</p><p>'+esc(q.explain[lang])+'</p></div>'
+      +'<button class="btn btn-primary" id="twinBtn" type="button">'+s.repairBtn+'</button>';
+  }else{
+    resolveQuestion("missed");
+    html='<div class="feedback bad"><h3>'+s.stillMissed+'</h3>'
+      +(chosen.tag?'<p class="tagline">'+s.misconception+' '+esc(chosen.tag[lang])+'</p><p>'+esc(chosen.why[lang])+'</p>':"")
+      +'<p>'+esc(q.explain[lang])+'</p></div>'+nextBtn();
+  }
+  fb.innerHTML=html;
+  var tb=document.getElementById("twinBtn");
+  if(tb) tb.onclick=function(){ nextQuestion(true); };
+  var nb=document.getElementById("nextBtn");
+  if(nb) nb.onclick=function(){
+    S.idx++;
+    if(S.idx<S.queue.length) nextQuestion(false); else renderTeach();
+  };
+  fb.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function nextBtn(){
+  var last = S.idx>=S.queue.length-1;
+  return '<button class="btn btn-primary" id="nextBtn" type="button">'+(last?t().seeReport:t().next)+'</button>';
+}
+
+/* ---------- teach-back + report ---------- */
+function renderTeach(){
+  var s=t();
+  var focus = S.results.filter(function(r){return r.outcome!=="first";})[0] || S.results[0];
+  S.teachConcept = focus.concept;
+  var tb = TEACH[focus.concept];
+  var opts = shuffle(tb.opts.slice());
+  S.teachOpts = opts; S.teachSel=-1;
+  app.innerHTML='<section class="card"><span class="pill">💬 '+s.teachT+'</span>'
+    +'<div class="question">'+esc(tb.q[lang])+'</div><p class="muted">'+s.teachP+'</p>'
+    +'<div class="opts">'+opts.map(function(o,i){
+        return '<button class="opt" type="button" data-i="'+i+'" style="font-size:16px">'+esc(o.t[lang])+'</button>';}).join("")+'</div>'
+    +'<button class="btn btn-primary" id="teachBtn" type="button" disabled>'+s.teachBtn+'</button>'
+    +'<div id="fb"></div></section>';
+  Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(el){
+    el.onclick=function(){ S.teachSel=+el.getAttribute("data-i");
+      Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(o){o.classList.remove("sel");});
+      el.classList.add("sel"); document.getElementById("teachBtn").disabled=false; };
+  });
+  document.getElementById("teachBtn").onclick=function(){
+    var ok = !!S.teachOpts[S.teachSel].ok;
+    S.teachOk = ok;
+    if(ok){ store.mastery[S.teachConcept]=Math.min(100,store.mastery[S.teachConcept]+4); save(); }
+    Array.prototype.forEach.call(app.querySelectorAll(".opt"),function(el,i){
+      el.disabled=true;
+      if(S.teachOpts[i].ok) el.classList.add("right");
+      else if(i===S.teachSel) el.classList.add("wrong");
+    });
+    document.getElementById("teachBtn").style.display="none";
+    document.getElementById("fb").innerHTML =
+      '<div class="feedback '+(ok?"good":"bad")+'"><h3>'+(ok?"✓ "+s.teachRight:s.teachWrong)+'</h3></div>'
+      +'<button class="btn btn-primary" id="repBtn" type="button">'+s.seeReport+'</button>';
+    document.getElementById("repBtn").onclick=renderReport;
+  };
+  window.scrollTo(0,0);
+}
+function renderReport(){
+  var s=t();
+  store.sessions++; save();
+  var first=S.results.filter(function(r){return r.outcome==="first";}).length;
+  var repaired=S.results.filter(function(r){return r.outcome==="repaired";}).length;
+  var missed=S.results.filter(function(r){return r.outcome==="missed";});
+  var tags=[]; S.results.forEach(function(r){ if(r.tag && tags.indexOf(r.tag[lang])<0) tags.push(r.tag[lang]); });
+  var sureWrong=S.results.some(function(r){return r.conf===2 && r.outcome!=="first";});
+  var guessRight=S.results.some(function(r){return r.conf===0 && r.outcome==="first";});
+  var calib = sureWrong? s.calibSureWrong : guessRight? s.calibGuessRight : s.calibGood;
+  var plan = missed.length? s.planMissed : repaired? s.planRepaired : s.planSolid;
+  var bars = CONCEPTS.map(function(c){
+    var m=Math.round(store.mastery[c.id]);
+    return '<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-weight:700"><span>'+c.icon+" "+conceptName(c)+'</span><span>'+m+'%</span></div>'
+      +'<div class="bar"><i style="width:'+m+'%"></i></div></div>';
+  }).join("");
+  app.innerHTML='<section class="card"><h2>📋 '+s.repT+'</h2>'
+    +'<div class="stats"><div class="stat"><b>'+first+"/"+S.results.length+'</b><span>'+s.firstTry+'</span></div>'
+    +'<div class="stat"><b>'+repaired+'</b><span>'+s.repairedN+'</span></div>'
+    +'<div class="stat"><b>'+(S.teachOk?s.yes:s.notYet)+'</b><span>'+s.teachOk+'</span></div></div>'
+    +'<p>'+calib+'</p>'
+    +'<h3 style="margin-top:16px">'+s.foundT+'</h3>'
+    +(tags.length? '<ul class="tight">'+tags.map(function(x){return "<li>"+esc(x)+"</li>";}).join("")+"</ul>"
+                 : '<p class="muted">'+s.noneFound+'</p>')
+    +'<h3 style="margin-top:16px">'+s.planT+'</h3><p>'+plan+'</p>'+bars
+    +'<div class="rowbtns"><button class="btn btn-ghost" id="copyBtn" type="button">'+s.copy+'</button>'
+    +'<button class="btn btn-primary" id="againBtn" type="button">'+s.again+'</button>'
+    +'<button class="btn btn-soft" id="homeBtn" type="button">'+s.home+'</button></div></section>';
+  document.getElementById("againBtn").onclick=function(){ startSession(null); };
+  document.getElementById("homeBtn").onclick=renderHome;
+  document.getElementById("copyBtn").onclick=function(){
+    var lines=["StepBack — "+s.repT,
+      s.firstTry+": "+first+"/"+S.results.length,
+      s.repairedN+": "+repaired,
+      s.teachOk+": "+(S.teachOk?s.yes:s.notYet)];
+    if(tags.length) lines.push(s.foundT+": "+tags.join("; "));
+    lines.push(s.planT+": "+plan);
+    var text=lines.join("\n"), btn=this;
+    function done(){ btn.textContent=s.copied; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done,function(){ fallback(); });
+    } else fallback();
+    function fallback(){
+      var ta=document.createElement("textarea"); ta.value=text; document.body.appendChild(ta);
+      ta.select(); try{ document.execCommand("copy"); }catch(e){}
+      document.body.removeChild(ta); done();
+    }
+  };
+  window.scrollTo(0,0);
+}
+
+/* ---------- language ---------- */
+function setLang(l){
+  lang=l;
+  document.documentElement.lang = l;
+  document.getElementById("langEn").className = l==="en"?"on":"";
+  document.getElementById("langId").className = l==="id"?"on":"";
+  renderHome();
+}
+document.getElementById("langEn").onclick=function(){ setLang("en"); };
+document.getElementById("langId").onclick=function(){ setLang("id"); };
+setLang("en");
+</script>
+</body>
+</html>
